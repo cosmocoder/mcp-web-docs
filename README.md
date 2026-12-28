@@ -678,6 +678,19 @@ Indexing reports `N skipped` when the extractor found nothing indexable on those
 </details>
 
 <details>
+<summary><b>Installation is slow or fails on Linux x64</b></summary>
+
+The `onnxruntime-node` dependency downloads GPU (CUDA) files of about 225 MB that this server does not use. To skip the download, set this variable when you install:
+
+```bash
+ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm install -g @cosmocoder/mcp-web-docs
+```
+
+If you use npx, add `ONNXRUNTIME_NODE_INSTALL_CUDA` with the value `skip` to the `env` setting of the server in your MCP client.
+
+</details>
+
+<details>
 <summary><b>Playwright browser issues</b></summary>
 
 If browsers aren't installed, run:
