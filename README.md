@@ -728,5 +728,5 @@ MIT License - see [LICENSE](LICENSE) for details.
 - [Model Context Protocol](https://modelcontextprotocol.io/) - The protocol specification
 - [Crawlee](https://crawlee.dev/) - Web scraping and browser automation
 - [LanceDB](https://lancedb.com/) - Vector database
-- [FastEmbed](https://github.com/Anush008/fastembed) - Local embedding generation
+- [FastEmbed](https://github.com/qdrant-labs/fastembed-js) - Local embedding generation
 - [Playwright](https://playwright.dev/) - Browser automation
