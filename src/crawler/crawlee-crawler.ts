@@ -161,8 +161,8 @@ export class CrawleeCrawler extends BaseCrawler {
    */
   private async checkForLoginPage(page: Page, requestedUrl: string, isEntryPage: boolean): Promise<LoginPageServedError | 'skip' | null> {
     // Recorded before anything can return: the rules below count walls among the pages the crawl
-    // looked at, not among the ones that got this far. Set() keeps a retried URL where it first was.
-    this.wallByRequestedUrl.set(requestedUrl, this.wallByRequestedUrl.get(requestedUrl) ?? false);
+    // looked at, not among the ones that got this far. getOrInsert() keeps a retried URL where it first was.
+    this.wallByRequestedUrl.getOrInsert(requestedUrl, false);
     let observed;
     let detection;
     try {
