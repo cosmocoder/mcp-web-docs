@@ -43,7 +43,7 @@ Thank you for your interest in contributing to MCP Web Docs! This document provi
 
 ### Prerequisites
 
-- Node.js >= 24
+- Node.js >= 26
 - npm >= 11
 
 ### Key Commands
