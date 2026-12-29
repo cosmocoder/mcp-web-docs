@@ -3,6 +3,7 @@ import { join } from 'path';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { DocumentStore } from './storage.js';
 import { createMockEmbeddings } from '../__mocks__/embeddings.js';
+import { WebDocumentProcessor } from '../processor/processor.js';
 import { logger } from '../util/logger.js';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { ProcessedDocument, DocumentChunk } from '../types.js';
@@ -1590,6 +1591,33 @@ describe('DocumentStore', () => {
 
       // First in both legs: 1 / (60 + 1) from each.
       expect(results.map((result) => result.score)).toEqual([2 / 61]);
+    });
+
+    const severalSections = '## Intro\n\nAbout the widget.\n\n## Alpha\n\nAlpha widget sentence.\n\n## Gamma\n\nGamma widget sentence.';
+    const largeBody = Array.from({ length: 60 }, (_, i) => `Widget sentence number ${i + 1} explains one more setting.`).join(' ');
+
+    it.each([
+      ['several sections', severalSections, 'widget', /\] FTS returned [1-9]/],
+      ['one large section', `## Large\n\n${largeBody}`, 'widget', /\] FTS returned [1-9]/],
+      ['several sections, phrase query', severalSections, '"widget sentence"', /Phrase-based FTS returned [1-9]/],
+    ])('should return every chunk when chunks share a start line: %s', async (_name, content, query, searchLog) => {
+      const url = 'https://example.com/widget-page';
+      const document = await new WebDocumentProcessor(mockEmbeddings, 500).process({
+        url,
+        path: '/widget-page',
+        title: 'Widget page',
+        content,
+        contentFormat: 'markdown',
+      });
+      expect(new Set(document.chunks.map((chunk) => chunk.startLine)).size).toBeLessThan(document.chunks.length);
+      await store.addDocument(document);
+
+      const results = await store.searchByText(query, { limit: 50, filterUrls: [url] });
+      const limitedResults = await store.searchByText(query, { limit: 2, filterUrls: [url] });
+
+      expect(logger.debug).toHaveBeenCalledWith(expect.stringMatching(searchLog));
+      expect(results.map((result) => result.content).sort()).toEqual(document.chunks.map((chunk) => chunk.content).sort());
+      expect(limitedResults).toHaveLength(2);
     });
 
     it('should preserve exact URL scope in the pure-vector text fallback', async () => {
