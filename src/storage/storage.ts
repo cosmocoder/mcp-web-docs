@@ -1357,17 +1357,19 @@ export class DocumentStore {
   ): (LanceDbRow & { _rrfScore: number })[] {
     const k = 60; // RRF constant
     const scores = new Map<string, { result: LanceDbRow; score: number }>();
+    // Chunks of one page can share a start line, so only the content tells them apart.
+    const chunkKey = (row: LanceDbRow) => `${row.url}:${row.path}:${row.startLine}:${row.content}`;
 
     // Score FTS results
     ftsResults.forEach((result, rank) => {
-      const key = `${result.url}:${result.path}:${result.startLine}`;
+      const key = chunkKey(result);
       const rrfScore = 1 / (k + rank + 1);
       scores.set(key, { result, score: rrfScore });
     });
 
     // Add/combine vector results
     vectorResults.forEach((result, rank) => {
-      const key = `${result.url}:${result.path}:${result.startLine}`;
+      const key = chunkKey(result);
       const rrfScore = 1 / (k + rank + 1);
 
       scores.getOrInsert(key, { result, score: 0 }).score += rrfScore;
