@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import { createServer as createTcpServer, type AddressInfo, type Server as TcpServer } from 'node:net';
-import { chromium, type Browser, type Page } from 'playwright';
+import type { Page } from 'playwright';
 import { fetch as undiciFetch, ProxyAgent } from 'undici';
 
 import { getBrowserConfig } from '../crawler/browser-config.js';
@@ -85,11 +85,11 @@ async function closeServer(server: Server): Promise<void> {
 }
 
 describe('outbound request integration', () => {
-  let browser: Browser | undefined;
+  let browserPool: Awaited<ReturnType<typeof getBrowserConfig>>['browserPool'] | undefined;
 
   afterEach(async () => {
-    await browser?.close();
-    browser = undefined;
+    await browserPool?.destroy();
+    browserPool = undefined;
     await closeOutboundProxy();
   });
 
@@ -148,11 +148,8 @@ describe('outbound request integration', () => {
       try {
         const port = await listenOnLoopback(target, host);
         const tlsPort = await listenOnLoopback(tlsTarget, host);
-        const config = await getBrowserConfig(undefined);
-        const proxy = config.launchContext?.launchOptions?.proxy;
-        expect(proxy).toEqual(expect.objectContaining({ bypass: '<-loopback>' }));
-        browser = await chromium.launch({ headless: true, proxy });
-        const page = await browser.newPage();
+        ({ browserPool } = await getBrowserConfig(undefined, () => false));
+        const page = await browserPool.newPage();
         const privateUrl = `http://${urlHost}:${port}`;
 
         const navigationResponse = await page.goto(`${privateUrl}/main`, { waitUntil: 'commit', timeout: 5000 });
@@ -173,7 +170,7 @@ describe('outbound request integration', () => {
         expect(secureNavigation).toBe('blocked');
         await expect(classifyOutboundFailure(secureUrl)).resolves.toBeInstanceOf(BlockedOutboundRequestError);
 
-        const securePage = await browser.newPage();
+        const securePage = await browserPool.newPage();
         await securePage.goto('about:blank');
         await expect(loadImage(securePage, `${secureUrl}/image.png`)).resolves.toBe('blocked');
         await expect(openWebSocket(securePage, `wss://${urlHost}:${tlsPort}/socket`)).resolves.toBe('blocked');
@@ -183,8 +180,6 @@ describe('outbound request integration', () => {
         expect(tlsConnections).toBe(0);
       }
       finally {
-        await browser?.close();
-        browser = undefined;
         await closeServer(target);
         await closeTcpServer(tlsTarget);
       }

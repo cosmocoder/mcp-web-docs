@@ -711,8 +711,7 @@ All data is stored locally in `~/.mcp-web-docs/`:
 ~/.mcp-web-docs/
 ├── docs.db           # SQLite database for document metadata
 ├── vectors/          # LanceDB vector database
-├── sessions/         # Saved authentication sessions
-└── crawlee/          # Crawlee crawl state (request queues)
+└── sessions/         # Saved authentication sessions
 ```
 
 ---

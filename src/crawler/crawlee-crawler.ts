@@ -455,20 +455,12 @@ export class CrawleeCrawler extends BaseCrawler {
     await this.queueManager.seedFromLlmsTxt(url);
 
     // Build crawler options with optional authentication
-    const crawlerOptions = await getBrowserConfig(this.queueManager.getRequestQueue() ?? undefined);
+    let isCrawlOver = false;
+    const crawlerOptions = await getBrowserConfig(this.queueManager.getRequestQueue() ?? undefined, () => isCrawlOver);
 
     // If we have storage state (auth cookies), configure the browser to use them
     if (this.storageState) {
       logger.info(`[CrawleeCrawler] Using authenticated session with ${this.storageState.cookies?.length || 0} cookies`);
-      crawlerOptions.browserPoolOptions = {
-        ...crawlerOptions.browserPoolOptions,
-        preLaunchHooks: [
-          async (pageId) => {
-            // Storage state will be set in preNavigationHooks instead
-            logger.debug(`[CrawleeCrawler] Browser launching for page ${pageId}`);
-          },
-        ],
-      };
       // Add cookies via preNavigationHooks
       const existingHooks = crawlerOptions.preNavigationHooks || [];
       crawlerOptions.preNavigationHooks = [
@@ -504,6 +496,15 @@ export class CrawleeCrawler extends BaseCrawler {
 
     this.crawler = new PlaywrightCrawler({
       ...crawlerOptions,
+      postNavigationHooks: [
+        // Crawlee fails every 5xx before requestHandler runs, which would hide that this 502 came from our proxy
+        async ({ response }) => {
+          const outboundError = await getOutboundResponseError(response);
+          if (outboundError instanceof OutboundRequestFailedError) {
+            throw outboundError;
+          }
+        },
+      ],
       errorHandler: async (context, error) => {
         const requestKey = context.request as object;
         const attempt = this.navigationAttempts.get(requestKey) ?? {};
@@ -793,6 +794,9 @@ export class CrawleeCrawler extends BaseCrawler {
       throw error;
     }
     finally {
+      isCrawlOver = true;
+      await this.crawler.destroy().catch((err) => logger.error('Failed to destroy crawler:', err));
+      await crawlerOptions.browserPool.destroy().catch((err) => logger.error('Failed to close browsers:', err));
       await this.queueManager.cleanup();
       this.crawler = null;
     }

@@ -601,7 +601,7 @@ interface CollectionWithDocuments extends Collection {
 - SQLite database: `docs.db`
 - Vector storage: `vectors/`
 - Auth sessions: `sessions/`
-- Crawl state (request queues): `crawlee/`
+- Crawl state (request queues): in memory only
 
 ### Test Environment
 

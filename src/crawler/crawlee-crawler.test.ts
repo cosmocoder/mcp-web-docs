@@ -10,8 +10,9 @@ const mockQueueManager = {
   drainResults: vi.fn().mockReturnValue([]),
   cleanup: vi.fn().mockResolvedValue(undefined),
 };
-const { mockConfiguredErrorHandler } = vi.hoisted(() => ({
+const { mockConfiguredErrorHandler, mockBrowserPoolDestroy } = vi.hoisted(() => ({
   mockConfiguredErrorHandler: vi.fn().mockResolvedValue(undefined),
+  mockBrowserPoolDestroy: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('./queue-manager.js', () => ({
@@ -22,10 +23,9 @@ vi.mock('./queue-manager.js', () => ({
 
 vi.mock('./browser-config.js', () => ({
   getBrowserConfig: vi.fn().mockReturnValue({
-    requestQueue: {},
+    requestManager: {},
     preNavigationHooks: [],
-    launchContext: {},
-    browserPoolOptions: {},
+    browserPool: { destroy: mockBrowserPoolDestroy },
     errorHandler: mockConfiguredErrorHandler,
   }),
 }));
@@ -46,28 +46,34 @@ vi.mock('./site-rules.js', () => ({
 const successfulRunStats = { requestsFailed: 0, requestsTotal: 0 };
 const mockCrawlerRun = vi.fn().mockResolvedValue(successfulRunStats);
 const mockCrawlerTeardown = vi.fn().mockResolvedValue(undefined);
+const mockCrawlerDestroy = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('crawlee', () => ({
   PlaywrightCrawler: function (options: {
     preNavigationHooks?: unknown;
+    postNavigationHooks?: unknown;
     requestHandler?: unknown;
     errorHandler?: unknown;
     failedRequestHandler?: unknown;
   }) {
     // Store the request handler for testing
     (global as { __preNavigationHooks?: unknown }).__preNavigationHooks = options.preNavigationHooks;
+    (global as { __postNavigationHooks?: unknown }).__postNavigationHooks = options.postNavigationHooks;
     (global as { __requestHandler?: unknown }).__requestHandler = options.requestHandler;
     (global as { __errorHandler?: unknown }).__errorHandler = options.errorHandler;
     (global as { __failedRequestHandler?: unknown }).__failedRequestHandler = options.failedRequestHandler;
     return {
       run: async () => (await mockCrawlerRun()) ?? successfulRunStats,
       teardown: mockCrawlerTeardown,
+      destroy: mockCrawlerDestroy,
     };
   },
 }));
 
 // Import after mocking
 import { logger } from '../util/logger.js';
+import { OutboundRequestFailedError } from '../util/outbound-request.js';
+import { getBrowserConfig } from './browser-config.js';
 import { CrawleeCrawler } from './crawlee-crawler.js';
 import { readLoginPageSignals } from './login-page-signals.js';
 
@@ -417,12 +423,6 @@ describe('CrawleeCrawler', () => {
       expect(results).toEqual(mockResults);
     });
 
-    it('should cleanup queue manager after crawl', async () => {
-      await collect(crawler, 'https://example.com');
-
-      expect(mockQueueManager.cleanup).toHaveBeenCalled();
-    });
-
     it('should yield results while the crawl is still running', async () => {
       const mockResult: CrawlResult = { url: 'https://example.com/p1', path: '/p1', content: 'P1', contentFormat: 'text', title: 'P1' };
 
@@ -484,6 +484,65 @@ describe('CrawleeCrawler', () => {
       await firstResultPromise;
 
       expect(mockCrawlerTeardown).toHaveBeenCalled();
+    });
+  });
+
+  // Crawlee rejects any 5xx before the request handler runs, which would hide the outbound proxy's own 502
+  describe('outbound proxy responses after navigation', () => {
+    it.each([
+      [
+        'the proxy could not reach the site',
+        { status: () => 502, headerValue: async (name: string) => (name.endsWith('failed') ? '1' : null) },
+        true,
+      ],
+      ['the site itself answers 502', response(502), false],
+      ['the proxy blocked the destination', response(403, true), false],
+    ])('when %s', async (_label, navigationResponse, throws) => {
+      await collect(crawler, 'https://example.com');
+      const [hook] = (global as { __postNavigationHooks?: Array<(context: object) => Promise<void>> }).__postNavigationHooks!;
+
+      const outcome = expect(hook({ response: navigationResponse }));
+
+      await (throws ? outcome.rejects.toBeInstanceOf(OutboundRequestFailedError) : outcome.resolves.toBeUndefined());
+    });
+  });
+
+  // The crawler never closes a browser pool it was handed, so a missed call here leaks browsers
+  describe('releasing the crawler and its browsers', () => {
+    it.each([
+      ['finishes', () => mockCrawlerRun.mockResolvedValueOnce(successfulRunStats), undefined],
+      ['fails', () => mockCrawlerRun.mockRejectedValueOnce(new Error('run failed')), 'run failed'],
+    ])('releases both when the crawl %s', async (_label, arrange, expectedError) => {
+      arrange();
+
+      const crawl = collect(crawler, 'https://example.com');
+      await (expectedError ? expect(crawl).rejects.toThrow(expectedError) : crawl);
+
+      expect(mockCrawlerDestroy).toHaveBeenCalledOnce();
+      expect(mockBrowserPoolDestroy).toHaveBeenCalledOnce();
+      expect(mockQueueManager.cleanup).toHaveBeenCalledOnce();
+    });
+
+    it('marks the crawl as over before it closes the browsers', async () => {
+      const states: boolean[] = [];
+      const recordState = () => states.push(vi.mocked(getBrowserConfig).mock.lastCall![1]());
+      mockCrawlerRun.mockImplementationOnce(async () => {
+        recordState();
+        return successfulRunStats;
+      });
+      mockBrowserPoolDestroy.mockImplementationOnce(async () => recordState());
+
+      await collect(crawler, 'https://example.com');
+
+      expect(states).toEqual([false, true]);
+    });
+
+    it('still drops the queue when a browser fails to close', async () => {
+      mockBrowserPoolDestroy.mockRejectedValueOnce(new Error('browser already gone'));
+
+      await expect(collect(crawler, 'https://example.com')).resolves.toEqual([]);
+
+      expect(mockQueueManager.cleanup).toHaveBeenCalledOnce();
     });
   });
 
@@ -1102,14 +1161,6 @@ describe('CrawleeCrawler', () => {
       // The second crawl has to lose a page too, or the root flag is never consulted
       mockCrawlerRun.mockResolvedValueOnce({ requestsFailed: 1, requestsTotal: 124 });
       await expect(collect(crawler, 'https://example.com')).resolves.toEqual([]);
-    });
-
-    it('should cleanup on error', async () => {
-      mockCrawlerRun.mockRejectedValueOnce(new Error('Crawl failed'));
-
-      await expect(collect(crawler, 'https://example.com')).rejects.toThrow('Crawl failed');
-
-      expect(mockQueueManager.cleanup).toHaveBeenCalled();
     });
   });
 });

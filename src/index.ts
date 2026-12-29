@@ -5,10 +5,11 @@ process.env.CRAWLEE_LOG_LEVEL = 'OFF';
 // is 0, so 'OFF' becomes Number('OFF') = NaN and the Log it builds on import throws.
 // Must stay above the crawlee import — the logger reads this once, when it loads.
 process.env.APIFY_LOG_LEVEL = '0';
+// A crawl queue never outlives its crawl. On disk, requests still in flight after an abort block its removal.
+process.env.CRAWLEE_PERSIST_STORAGE = 'false';
 
-const { log, Configuration } = await import('crawlee');
+const { log } = await import('crawlee');
 log.setLevel(log.LEVELS.OFF);
-Configuration.getGlobalConfig().set('logLevel', 'OFF');
 
 const [{ WebDocsServer }, { logger }] = await Promise.all([import('./server.js'), import('./util/logger.js')]);
 

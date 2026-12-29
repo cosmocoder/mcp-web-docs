@@ -32,15 +32,10 @@ export async function loadConfig(): Promise<DocsConfig> {
     logger.debug('[Config] GitHub token found');
   }
 
-  // Ensure data directory exists and set up Crawlee storage
+  // Ensure data directory exists
   try {
     logger.debug(`[Config] Creating data directory: ${DATA_DIR}`);
     await mkdir(DATA_DIR, { recursive: true });
-
-    // Set Crawlee storage directory
-    const crawleeStorageDir = join(DATA_DIR, 'crawlee');
-    process.env.CRAWLEE_STORAGE_DIR = crawleeStorageDir;
-    await mkdir(crawleeStorageDir, { recursive: true });
   }
   catch (error) {
     logger.debug('[Config] Error creating data directory:', error);
