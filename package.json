@@ -84,6 +84,7 @@
     "@types/cli-progress": "3.11.6",
     "@types/jsdom": "30.0.0",
     "@types/node": "26.6.12",
+    "@typescript/native": "npm:typescript@7.1.2",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.17.0",
     "globals": "17.15.1",
@@ -94,8 +95,8 @@
     "prettier": "3.10.3",
     "prettier-plugin-brace-style": "0.10.4",
     "semantic-release": "26.0.3",
-    "typescript": "5.9.3",
-    "typescript-eslint": "8.77.0",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.79.0",
     "vitest": "5.1.2",
     "vitest-fetch-mock": "0.4.5"
   },
