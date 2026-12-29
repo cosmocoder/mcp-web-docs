@@ -1370,14 +1370,7 @@ export class DocumentStore {
       const key = `${result.url}:${result.path}:${result.startLine}`;
       const rrfScore = 1 / (k + rank + 1);
 
-      if (scores.has(key)) {
-        // Combine scores if result appears in both
-        const existing = scores.get(key)!;
-        existing.score += rrfScore;
-      }
-      else {
-        scores.set(key, { result, score: rrfScore });
-      }
+      scores.getOrInsert(key, { result, score: 0 }).score += rrfScore;
     });
 
     // Sort by combined RRF score and return top results

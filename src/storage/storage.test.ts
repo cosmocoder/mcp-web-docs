@@ -1581,6 +1581,17 @@ describe('DocumentStore', () => {
       expect(results[0].score).toBeGreaterThan(0);
     });
 
+    it('should add the text and vector scores of a chunk that both legs find', async () => {
+      const query = 'combined hybrid score';
+      const url = 'https://example.com/hybrid-combined';
+      await store.addDocument(createDocumentWithContent(url, 'Combined Hybrid', query));
+
+      const results = await store.searchByText(query, { filterUrls: [url] });
+
+      // First in both legs: 1 / (60 + 1) from each.
+      expect(results.map((result) => result.score)).toEqual([2 / 61]);
+    });
+
     it('should preserve exact URL scope in the pure-vector text fallback', async () => {
       const query = 'fallback scope query';
       const queryVector = await mockEmbeddings.embed(query);
