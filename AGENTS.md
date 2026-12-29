@@ -16,6 +16,7 @@ This document provides comprehensive guidance for AI coding agents working on th
 
 - **Runtime**: Node.js >= 26, npm >= 11
 - **Language**: TypeScript (ES2022, NodeNext modules)
+- **TypeScript packages**: `@typescript/native` is TypeScript 7 and supplies `tsc`. `typescript` is TypeScript 6 and is there only for `typescript-eslint`. Keep both, and keep `typescript` on 6.x, until [typescript-eslint can run on TypeScript 7 alone](https://github.com/typescript-eslint/typescript-eslint/issues/13496)
 - **Testing**: Vitest with coverage
 - **Linting**: ESLint with TypeScript support
 - **Formatting**: Prettier
