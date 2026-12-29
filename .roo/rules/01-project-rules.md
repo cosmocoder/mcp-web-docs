@@ -74,11 +74,12 @@ This project uses **semantic-release** for automated versioning. Follow [Convent
 
 - `feat`: New feature → Minor version bump
 - `fix`: Bug fix → Patch version bump
+- `feat!`, `fix!` or a `BREAKING CHANGE:` footer: Breaking change → Major version bump
 - `chore`, `refactor`, `docs`, `test`: No release
 
 **For feature PRs**: Use `feat` for the main commit, `chore`/`refactor` for follow-up fixes within the same PR (keeps release notes focused on the feature, not every small fix).
 
-Commit bodies are included in release notes—use `-` bullet points for sub-features.
+Commit bodies are included in release notes—use `-` bullet points for sub-features. Do not start a body line with a single word and a colon (`Tests: ...`) or with a word and an issue number (`See #12`): the notes leave out the text after it.
 
 ### Database Migrations
 

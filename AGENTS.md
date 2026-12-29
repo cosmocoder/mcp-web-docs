@@ -644,6 +644,8 @@ This project uses **semantic-release** for automated versioning. Commit messages
 | `perf`                                                      | Patch version bump         |
 | `docs`, `style`, `refactor`, `test`, `chore`, `ci`, `build` | No release                 |
 
+A `!` before the colon (`feat!: ...`) or a `BREAKING CHANGE:` footer gives a major version bump (x.0.0). Use both, so that the release notes describe the breaking change.
+
 ### Commit Strategy for PRs
 
 - **Feature PRs**: Use `feat` for the primary commit. Use `chore`/`refactor` for follow-up fixes to the same feature (keeps release notes clean).
@@ -669,6 +671,8 @@ Session Validation:
 Auth Tracking:
 - Store auth requirements in database
 ```
+
+Do not start a body line with a single word and a colon (`Tests: ...`) or with a word and an issue number (`See #12`). Such a line starts the commit footer, so the release notes leave out the text after it. Use a bullet point or a label of two or more words instead.
 
 See **CONTRIBUTING.md** for detailed commit guidelines.
 
