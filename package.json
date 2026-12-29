@@ -83,7 +83,7 @@
     "@semantic-release/release-notes-generator": "14.1.1",
     "@types/cli-progress": "3.11.6",
     "@types/jsdom": "30.0.0",
-    "@types/node": "24.12.4",
+    "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.17.0",
     "globals": "17.15.1",
@@ -99,11 +99,11 @@
     "vitest-fetch-mock": "0.4.5"
   },
   "engines": {
-    "node": ">=24",
+    "node": ">=26",
     "npm": ">=11"
   },
   "volta": {
-    "node": "24.15.0",
+    "node": "26.15.1",
     "npm": "11.12.1"
   },
   "engine-strict": true,
