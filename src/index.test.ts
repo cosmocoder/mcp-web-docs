@@ -213,7 +213,6 @@ vi.mock('./util/docs.js', () => ({
 
 vi.mock('crawlee', () => ({
   log: { setLevel: vi.fn(), LEVELS: { OFF: 0 } },
-  Configuration: { getGlobalConfig: vi.fn().mockReturnValue({ set: vi.fn() }) },
 }));
 
 const processedPageWithChunk = {
@@ -264,6 +263,12 @@ describe('WebDocsServer', () => {
       const { default: log } = await import('@apify/log');
 
       expect(log.getLevel()).toBe(0);
+    });
+
+    it('keeps crawl queues in memory', async () => {
+      const { Configuration } = await vi.importActual<typeof import('crawlee')>('crawlee');
+
+      expect(new Configuration().persistStorage).toBe(false);
     });
 
     it.each([

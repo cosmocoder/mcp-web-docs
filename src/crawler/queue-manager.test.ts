@@ -81,7 +81,7 @@ describe('QueueManager', () => {
 
     it('should log queue status', async () => {
       const mockEnqueueLinks = vi.fn().mockResolvedValue({
-        processedRequests: [],
+        addedRequests: [],
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -95,7 +95,7 @@ describe('QueueManager', () => {
 
     it('should enqueue links with same-domain strategy', async () => {
       const mockEnqueueLinks = vi.fn().mockResolvedValue({
-        processedRequests: [{ uniqueKey: '/page1' }, { uniqueKey: '/page2' }],
+        addedRequests: [{ uniqueKey: '/page1' }, { uniqueKey: '/page2' }],
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -114,7 +114,7 @@ describe('QueueManager', () => {
       };
 
       const mockEnqueueLinks = vi.fn().mockResolvedValue({
-        processedRequests: [],
+        addedRequests: [],
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, ruleWithSelectors);
@@ -131,7 +131,7 @@ describe('QueueManager', () => {
     // query, so these are the shape the redaction has to cover.
     it('should log enqueued links count, with their secrets redacted', async () => {
       const mockEnqueueLinks = vi.fn().mockResolvedValue({
-        processedRequests: [{ uniqueKey: '/page1' }, { uniqueKey: '/page2?session=abc123' }],
+        addedRequests: [{ uniqueKey: '/page1' }, { uniqueKey: '/page2?session=abc123' }],
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -147,7 +147,7 @@ describe('QueueManager', () => {
 
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -176,7 +176,7 @@ describe('QueueManager', () => {
 
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -201,7 +201,7 @@ describe('QueueManager', () => {
 
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -244,7 +244,7 @@ describe('QueueManager', () => {
       let capturedOptions: EnqueueLinksOptions | null = null;
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -273,7 +273,7 @@ describe('QueueManager', () => {
       let capturedOptions: EnqueueLinksOptions | null = null;
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -295,7 +295,7 @@ describe('QueueManager', () => {
       let capturedOptions: EnqueueLinksOptions | null = null;
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -317,7 +317,7 @@ describe('QueueManager', () => {
       let capturedOptions: EnqueueLinksOptions | null = null;
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -347,7 +347,7 @@ describe('QueueManager', () => {
       let capturedOptions: EnqueueLinksOptions | null = null;
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -386,6 +386,19 @@ describe('QueueManager', () => {
   });
 
   describe('hostname filtering', () => {
+    it.each([
+      ['https://example.com/docs', 'https://example.com:8443/admin', false],
+      ['http://example.com:3000/docs', 'http://example.com:3000/guide', true],
+      ['http://example.com:3000/docs', 'http://example.com/guide', false],
+    ])('crawling %s, a link to %s is followed: %s', async (startUrl, link, followed) => {
+      await queueManager.initialize(startUrl);
+      const enqueueLinks = vi.fn().mockResolvedValue({ addedRequests: [] });
+
+      await queueManager.handleQueueAndLinks(enqueueLinks, mockRule);
+
+      expect(Boolean(enqueueLinks.mock.calls[0][0].transformRequestFunction({ url: link }))).toBe(followed);
+    });
+
     const mockRule: SiteDetectionRule = {
       type: 'default',
       extractor: { extractContent: vi.fn() },
@@ -398,7 +411,7 @@ describe('QueueManager', () => {
       let capturedOptions: EnqueueLinksOptions | null = null;
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -419,7 +432,7 @@ describe('QueueManager', () => {
       let capturedOptions: EnqueueLinksOptions | null = null;
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -441,7 +454,7 @@ describe('QueueManager', () => {
       let capturedOptions: EnqueueLinksOptions | null = null;
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -463,7 +476,7 @@ describe('QueueManager', () => {
       let capturedOptions: EnqueueLinksOptions | null = null;
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -485,7 +498,7 @@ describe('QueueManager', () => {
       let capturedOptions: EnqueueLinksOptions | null = null;
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);
@@ -506,7 +519,7 @@ describe('QueueManager', () => {
       let capturedOptions: EnqueueLinksOptions | null = null;
       const mockEnqueueLinks = vi.fn().mockImplementation((options: EnqueueLinksOptions) => {
         capturedOptions = options;
-        return Promise.resolve({ processedRequests: [] });
+        return Promise.resolve({ addedRequests: [] });
       });
 
       await queueManager.handleQueueAndLinks(mockEnqueueLinks, mockRule);

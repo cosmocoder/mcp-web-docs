@@ -13,6 +13,8 @@ export class QueueManager {
   private pathPrefix: string = '';
   /** The allowed hostname - only URLs with this exact hostname (or its subdomains) are allowed */
   private allowedHostname: string = '';
+  /** The port of the start URL - links to other ports of the same host are a different site */
+  private allowedPort: string = '';
   /** Count of URLs filtered due to path prefix mismatch */
   private filteredByPathCount: number = 0;
   /** Count of URLs filtered due to hostname mismatch */
@@ -23,6 +25,7 @@ export class QueueManager {
     const storageId = generateCrawlStorageId(url);
     this.pathPrefix = pathPrefix || '';
     this.allowedHostname = parsedUrl.hostname.toLowerCase();
+    this.allowedPort = parsedUrl.port;
     this.filteredByPathCount = 0;
     this.filteredByHostnameCount = 0;
 
@@ -134,7 +137,7 @@ export class QueueManager {
   }
 
   async handleQueueAndLinks(
-    enqueueLinks: (options: EnqueueLinksOptions) => Promise<{ processedRequests: { uniqueKey: string }[] }>,
+    enqueueLinks: (options: EnqueueLinksOptions) => Promise<{ addedRequests: { uniqueKey: string }[] }>,
     rule: SiteDetectionRule
   ): Promise<void> {
     const queueInfo = await this.requestQueue!.getInfo();
@@ -149,6 +152,7 @@ export class QueueManager {
     // Capture values for use in transform function closures
     const pathPrefix = this.pathPrefix;
     const allowedHostname = this.allowedHostname;
+    const allowedPort = this.allowedPort;
     const isHostnameAllowed = this.isHostnameAllowed.bind(this);
     const incrementFilteredByPath = () => {
       this.filteredByPathCount++;
@@ -177,6 +181,12 @@ export class QueueManager {
           return false;
         }
 
+        // The same-domain strategy ignores ports
+        if (url.port !== allowedPort) {
+          logger.debug(`[QueueManager] Skipping URL on a different port: ${url.host}`);
+          return false;
+        }
+
         // Skip URLs outside the path prefix (if configured)
         // Use precise matching: /docs matches /docs and /docs/foo but NOT /documentation
         if (pathPrefix && !isPathAllowed(url.pathname, pathPrefix)) {
@@ -202,8 +212,8 @@ export class QueueManager {
     const enqueueResult = await enqueueLinks(enqueueOptions);
 
     logger.debug('[QueueManager] Enqueued links:', {
-      processedCount: enqueueResult.processedRequests.length,
-      urls: enqueueResult.processedRequests.map((r: { uniqueKey: string }) => redactUrlSecrets(r.uniqueKey)),
+      processedCount: enqueueResult.addedRequests.length,
+      urls: enqueueResult.addedRequests.map((r) => redactUrlSecrets(r.uniqueKey)),
       ...(this.filteredByHostnameCount > 0 ? { filteredByHostname: this.filteredByHostnameCount } : {}),
       ...(this.pathPrefix ? { pathPrefix: this.pathPrefix, filteredByPath: this.filteredByPathCount } : {}),
     });
