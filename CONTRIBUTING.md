@@ -211,18 +211,20 @@ Auth Requirement Tracking:
 - Automatically detect and mark sites that have existing sessions
 ```
 
+Do not start a body line with a single word and a colon (`Tests: ...`) or with a word and an issue number (`See #12`). Such a line starts the commit footer, so the release notes leave out the text after it. Use a bullet point or a label of two or more words instead.
+
 ### Breaking Changes
 
-For breaking changes, add `BREAKING CHANGE:` in the commit footer:
+For breaking changes, add `!` before the colon of a `feat` or `fix` title, and describe the change in a `BREAKING CHANGE:` footer:
 
 ```
-feat(api): change search result format
+feat(api)!: change search result format
 
 BREAKING CHANGE: The search results now return an array of objects
 instead of a flat array. Update your code to handle the new format.
 ```
 
-This triggers a **major** version bump (x.0.0).
+Either one triggers a **major** version bump (x.0.0). Without the footer, the release notes repeat the title as the description of the breaking change.
 
 ---
 
