@@ -177,7 +177,7 @@ describe('StorybookExtractor', () => {
       expect(result.content).toContain('# Docs Root Content');
     });
 
-    it('should set metadata type to overview', async () => {
+    it('should set the default metadata', async () => {
       const doc = createDocument(`
         <html>
           <body>
@@ -191,58 +191,7 @@ describe('StorybookExtractor', () => {
 
       const result = await extractor.extractContent(doc);
 
-      expect(result.metadata.type).toBe('overview');
-    });
-
-    it('should set pattern type to component', async () => {
-      const doc = createDocument(`
-        <html>
-          <body>
-            <div class="sbdocs-content">
-              <h1>Alert</h1>
-              <p>Alert component description</p>
-            </div>
-          </body>
-        </html>
-      `);
-
-      const result = await extractor.extractContent(doc);
-
-      expect(result.metadata.pattern?.type).toBe('component');
-    });
-
-    it('should initialize usageContexts as empty array', async () => {
-      const doc = createDocument(`
-        <html>
-          <body>
-            <div class="sbdocs-content">
-              <h1>Test</h1>
-              <p>Description</p>
-            </div>
-          </body>
-        </html>
-      `);
-
-      const result = await extractor.extractContent(doc);
-
-      expect(result.metadata.pattern?.usageContexts).toEqual([]);
-    });
-
-    it('should initialize relatedPatterns as empty array', async () => {
-      const doc = createDocument(`
-        <html>
-          <body>
-            <div class="sbdocs-content">
-              <h1>Test</h1>
-              <p>Description</p>
-            </div>
-          </body>
-        </html>
-      `);
-
-      const result = await extractor.extractContent(doc);
-
-      expect(result.metadata.pattern?.relatedPatterns).toEqual([]);
+      expect(result.metadata).toMatchObject({ type: 'overview', pattern: { type: 'component', usageContexts: [], relatedPatterns: [] } });
     });
   });
 
