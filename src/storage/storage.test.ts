@@ -33,14 +33,6 @@ type ReplacementInternals = {
   createFTSIndex(): Promise<void>;
 };
 
-function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve!: () => void;
-  const promise = new Promise<void>((resolvePromise) => {
-    resolve = () => resolvePromise();
-  });
-  return { promise, resolve };
-}
-
 describe('DocumentStore', () => {
   let store: DocumentStore;
   let tempDir: string;
@@ -128,8 +120,8 @@ describe('DocumentStore', () => {
   function blockNextLanceAdd(target: DocumentStore = store): { staged: Promise<void>; release: () => void } {
     const table = replacementInternals(target).lanceTable!;
     const add = table.add.bind(table);
-    const staged = deferred();
-    const released = deferred();
+    const staged = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
     vi.spyOn(table, 'add').mockImplementationOnce(async (data, options) => {
       const result = await add(data, options);
       staged.resolve();
@@ -142,8 +134,8 @@ describe('DocumentStore', () => {
   function blockPublication(target: DocumentStore = store): { reached: Promise<void>; release: () => void } {
     const sqliteDb = replacementInternals(target).sqliteDb!;
     const run = sqliteDb.run.bind(sqliteDb);
-    const reached = deferred();
-    const released = deferred();
+    const reached = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
     vi.spyOn(sqliteDb, 'run').mockImplementation(async (sql, ...params) => {
       if (String(sql).includes("SET state = 'published'")) {
         reached.resolve();
@@ -157,7 +149,7 @@ describe('DocumentStore', () => {
   function waitForLeaseContention(target: DocumentStore): Promise<void> {
     const leaseDb = replacementInternals(target).sqliteLeaseDb!;
     const run = leaseDb.run.bind(leaseDb);
-    const waiting = deferred();
+    const waiting = Promise.withResolvers<void>();
     vi.spyOn(leaseDb, 'run').mockImplementation(async (sql, ...params) => {
       const result = await run(sql, ...params);
       if (String(sql).includes('INSERT OR IGNORE INTO document_replacements') && result.changes === 0) {
@@ -464,8 +456,8 @@ describe('DocumentStore', () => {
       const table = replacementInternals().lanceTable!;
       const run = sqliteDb.run.bind(sqliteDb);
       const addRows = table.add.bind(table);
-      const commitReached = deferred();
-      const commitReleased = deferred();
+      const commitReached = Promise.withResolvers<void>();
+      const commitReleased = Promise.withResolvers<void>();
       const events: string[] = [];
       let commits = 0;
       let begins = 0;
@@ -555,9 +547,9 @@ describe('DocumentStore', () => {
       const nextUrl = 'https://example.com/after-failure';
       const table = replacementInternals().lanceTable!;
       const addRows = table.add.bind(table);
-      const failureReached = deferred();
-      const failureReleased = deferred();
-      const nextStarted = deferred();
+      const failureReached = Promise.withResolvers<void>();
+      const failureReleased = Promise.withResolvers<void>();
+      const nextStarted = Promise.withResolvers<void>();
       let additions = 0;
       vi.spyOn(table, 'add').mockImplementation(async (rows, options) => {
         additions++;
@@ -786,8 +778,8 @@ describe('DocumentStore', () => {
 
       const sqliteDb = replacementInternals().sqliteDb!;
       const originalRun = sqliteDb.run.bind(sqliteDb);
-      const commitReached = deferred();
-      const commitReleased = deferred();
+      const commitReached = Promise.withResolvers<void>();
+      const commitReleased = Promise.withResolvers<void>();
       vi.spyOn(sqliteDb, 'run').mockImplementation(async (sql, ...params) => {
         if (String(sql) === 'COMMIT') {
           commitReached.resolve();
@@ -844,8 +836,8 @@ describe('DocumentStore', () => {
       await publication.reached;
 
       const getVisibility = internals.getJournalVisibilityFilter.bind(internals);
-      const visibilityCaptured = deferred();
-      const searchReleased = deferred();
+      const visibilityCaptured = Promise.withResolvers<void>();
+      const searchReleased = Promise.withResolvers<void>();
       vi.spyOn(internals, 'getJournalVisibilityFilter').mockImplementationOnce(async () => {
         const filter = await getVisibility();
         visibilityCaptured.resolve();
@@ -869,8 +861,8 @@ describe('DocumentStore', () => {
 
       const internals = replacementInternals();
       const getVisibility = internals.getJournalVisibilityFilter.bind(internals);
-      const visibilityCaptured = deferred();
-      const searchReleased = deferred();
+      const visibilityCaptured = Promise.withResolvers<void>();
+      const searchReleased = Promise.withResolvers<void>();
       vi.spyOn(internals, 'getJournalVisibilityFilter').mockImplementationOnce(async () => {
         const filter = await getVisibility();
         visibilityCaptured.resolve();
@@ -904,10 +896,10 @@ describe('DocumentStore', () => {
 
       const internals = replacementInternals();
       const getVisibility = internals.getJournalVisibilityFilter.bind(internals);
-      const firstAttemptCaptured = deferred();
-      const firstAttemptReleased = deferred();
-      const secondAttemptCaptured = deferred();
-      const secondAttemptReleased = deferred();
+      const firstAttemptCaptured = Promise.withResolvers<void>();
+      const firstAttemptReleased = Promise.withResolvers<void>();
+      const secondAttemptCaptured = Promise.withResolvers<void>();
+      const secondAttemptReleased = Promise.withResolvers<void>();
       let attempt = 0;
       vi.spyOn(internals, 'getJournalVisibilityFilter').mockImplementation(async () => {
         const filter = await getVisibility();
@@ -970,8 +962,8 @@ describe('DocumentStore', () => {
       const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
       const internals = replacementInternals();
       const getVisibility = internals.getJournalVisibilityFilter.bind(internals);
-      const firstAttemptCaptured = deferred();
-      const firstAttemptReleased = deferred();
+      const firstAttemptCaptured = Promise.withResolvers<void>();
+      const firstAttemptReleased = Promise.withResolvers<void>();
       let attempts = 0;
       vi.spyOn(internals, 'getJournalVisibilityFilter').mockImplementation(async () => {
         const filter = await getVisibility();
@@ -1051,7 +1043,7 @@ describe('DocumentStore', () => {
       try {
         const leaseDb = replacementInternals().sqliteLeaseDb!;
         const run = leaseDb.run.bind(leaseDb);
-        const renewed = deferred();
+        const renewed = Promise.withResolvers<void>();
         vi.spyOn(leaseDb, 'run').mockImplementation(async (sql, ...params) => {
           const result = await run(sql, ...params);
           if (String(sql).includes('SET lease_expires_at = ?') && String(sql).includes('state = ?')) {
@@ -1121,8 +1113,8 @@ describe('DocumentStore', () => {
 
       const staleTable = replacementInternals().lanceTable!;
       const add = staleTable.add.bind(staleTable);
-      const appendStarted = deferred();
-      const appendReleased = deferred();
+      const appendStarted = Promise.withResolvers<void>();
+      const appendReleased = Promise.withResolvers<void>();
       vi.spyOn(staleTable, 'add').mockImplementationOnce(async (data, options) => {
         appendStarted.resolve();
         await appendReleased.promise;
@@ -1169,8 +1161,8 @@ describe('DocumentStore', () => {
 
       const staleTable = replacementInternals().lanceTable!;
       const deleteRows = staleTable.delete.bind(staleTable);
-      const cleanupStarted = deferred();
-      const cleanupReleased = deferred();
+      const cleanupStarted = Promise.withResolvers<void>();
+      const cleanupReleased = Promise.withResolvers<void>();
       vi.spyOn(staleTable, 'delete').mockImplementationOnce(async (predicate) => {
         cleanupStarted.resolve();
         await cleanupReleased.promise;
@@ -1245,8 +1237,8 @@ describe('DocumentStore', () => {
 
       const sqliteDb = replacementInternals().sqliteDb!;
       const runSql = sqliteDb.run.bind(sqliteDb);
-      const deleteReady = deferred();
-      const deleteReleased = deferred();
+      const deleteReady = Promise.withResolvers<void>();
+      const deleteReleased = Promise.withResolvers<void>();
       vi.spyOn(sqliteDb, 'run').mockImplementation(async (sql, ...params) => {
         if (String(sql).startsWith('BEGIN')) {
           deleteReady.resolve();

@@ -52,16 +52,6 @@ interface Cookie {
   expires?: number;
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
-}
-
 function mockStoredSession(cookies: Cookie[], domain = 'example.com') {
   mockReadFile.mockResolvedValue(
     JSON.stringify({
@@ -352,7 +342,7 @@ describe('Auth Module', () => {
       });
 
       it('awaits asynchronous requestfailed classification before continuing login', async () => {
-        const pendingLookup = deferred<Array<{ address: string; family: 4 }>>();
+        const pendingLookup = Promise.withResolvers<Array<{ address: string; family: 4 }>>();
         vi.mocked(lookup).mockImplementationOnce(() => pendingLookup.promise as never);
         const { mockPage, emitRequestFailed, failedNavigation } = setupBrowserMock();
         mockPage.goto.mockImplementation(async () => {
@@ -371,9 +361,9 @@ describe('Auth Module', () => {
 
       it('awaits a deferred response marker before saving a successful login', async () => {
         const { mockPage, emitResponse, navigationResponse } = setupBrowserMock();
-        const wait = deferred<void>();
+        const wait = Promise.withResolvers<void>();
         mockPage.waitForURL.mockImplementation(() => wait.promise);
-        const header = deferred<string | null>();
+        const header = Promise.withResolvers<string | null>();
         const login = performLogin(authManager);
         await vi.waitFor(() => expect(mockPage.waitForURL).toHaveBeenCalled());
 
@@ -391,7 +381,7 @@ describe('Auth Module', () => {
 
       it('fails closed when a login response marker cannot be inspected', async () => {
         const { mockPage, emitResponse, navigationResponse } = setupBrowserMock();
-        const wait = deferred<void>();
+        const wait = Promise.withResolvers<void>();
         mockPage.waitForURL.mockImplementation(() => wait.promise);
         const login = performLogin(authManager);
         await vi.waitFor(() => expect(mockPage.waitForURL).toHaveBeenCalled());
@@ -405,7 +395,7 @@ describe('Auth Module', () => {
 
       it('stops an OAuth wait when a later main-frame navigation is blocked', async () => {
         const { mockPage, emitResponse, navigationResponse } = setupBrowserMock();
-        const wait = deferred<void>();
+        const wait = Promise.withResolvers<void>();
         mockPage.waitForURL.mockImplementation(() => wait.promise);
         mockPage.close.mockImplementation(async () => wait.reject(new Error('Page closed')));
         const login = performLogin(authManager);
@@ -425,7 +415,7 @@ describe('Auth Module', () => {
 
       it('checks navigation policy after capturing storage state and before saving', async () => {
         const { mockPage, mockContext, emitResponse, navigationResponse } = setupBrowserMock();
-        const blockedHeader = deferred<string | null>();
+        const blockedHeader = Promise.withResolvers<string | null>();
         mockContext.storageState.mockImplementation(async () => {
           emitResponse(navigationResponse({ headerValue: blockedHeader.promise }));
           return { cookies: [], origins: [] };
@@ -444,7 +434,7 @@ describe('Auth Module', () => {
 
       it('ignores an aborted OAuth navigation but stops on a later fatal tunnel failure', async () => {
         const { mockPage, emitRequestFailed, failedNavigation } = setupBrowserMock();
-        const wait = deferred<void>();
+        const wait = Promise.withResolvers<void>();
         mockPage.waitForURL.mockImplementation(() => wait.promise);
         mockPage.close.mockImplementation(async () => wait.reject(new Error('Page closed')));
         const login = performLogin(authManager);
@@ -756,7 +746,7 @@ describe('Auth Module', () => {
 
       it('preserves the session when a blocked marker resolves during content inspection', async () => {
         const { mockPage, emitResponse, navigationResponse } = setupBrowserMock();
-        const header = deferred<string | null>();
+        const header = Promise.withResolvers<string | null>();
         mockPage.content.mockImplementation(async () => {
           emitResponse(navigationResponse({ headerValue: header.promise }));
           return '<html><body>Welcome!</body></html>';
