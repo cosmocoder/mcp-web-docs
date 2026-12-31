@@ -12,6 +12,7 @@ eslint.config.ts
 CONTRIBUTING.md
 vitest.config.ts
 tsconfig.json
+tsconfig.build.json
 .clinerules
 .cursorrules
 .roo
