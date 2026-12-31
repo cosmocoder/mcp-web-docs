@@ -14,6 +14,7 @@ import {
   ProcessedDocument,
   SearchResult,
   SearchOptions,
+  ContentType,
 } from '../types.js';
 import { EmbeddingsProvider } from '../embeddings/types.js';
 import { narrowsCrawlScope } from '../util/docs.js';
@@ -42,7 +43,7 @@ type LanceDbRow = {
   startLine: number;
   endLine: number;
   vector: number[];
-  type: 'overview' | 'api' | 'example' | 'usage';
+  type: ContentType;
   lastUpdated: string;
   version: string;
   framework: string;
