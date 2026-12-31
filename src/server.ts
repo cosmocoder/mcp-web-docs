@@ -11,7 +11,7 @@ import { IndexingWorkflow } from './indexing/workflow.js';
 import { DocsConfig, loadConfig, isValidPublicUrl, normalizeUrl } from './config.js';
 import { AuthManager } from './crawler/auth.js';
 import { fetchFavicon } from './util/favicon.js';
-import { IndexingStatus } from './types.js';
+import { IndexingStatus, type SearchResult } from './types.js';
 import { generateDocId } from './util/docs.js';
 import { logger } from './util/logger.js';
 import { closeOutboundProxy } from './util/outbound-request.js';
@@ -85,6 +85,43 @@ export const POLLING_INSTRUCTION =
   'IMPORTANT: Poll get_indexing_status every few seconds until it reports that every operation ' +
   'has finished or that none are tracked, then follow the instruction in that response. ' +
   'Do not ask the user - just keep polling automatically.';
+
+function secureSearchResults(results: SearchResult[]) {
+  let blockedCount = 0;
+  const safeResults = results
+    .map((result) => {
+      // detectPromptInjection strips code blocks before scanning,
+      // so legitimate code examples won't trigger false positives
+      const injectionResult = detectPromptInjection(result.content);
+
+      // SECURITY: Block results with high-severity injection patterns
+      // These could manipulate the LLM if returned
+      if (injectionResult.maxSeverity === 'high') {
+        blockedCount++;
+        logger.debug(
+          `[Security] Blocked search result from ${result.url} due to high-severity injection pattern: ${injectionResult.detections[0]?.description}`
+        );
+        return null;
+      }
+
+      let safeContent = addInjectionWarnings(result.content, injectionResult);
+      safeContent = wrapExternalContent(safeContent, result.url);
+
+      return {
+        ...result,
+        content: safeContent,
+        security: {
+          isExternalContent: true,
+          injectionDetected: injectionResult.hasInjection,
+          injectionSeverity: injectionResult.maxSeverity,
+          detectionCount: injectionResult.detections.length,
+        },
+      };
+    })
+    .filter((result): result is NonNullable<typeof result> => result !== null);
+
+  return { safeResults, blockedCount };
+}
 
 export class WebDocsServer {
   private server: McpServer;
@@ -840,44 +877,7 @@ Examples where version doesn't matter: "Company engineering handbook", "AWS cons
 
     const results = await this.store.searchByText(query, { limit, filterUrl, filterByTags: tags });
 
-    // Apply prompt injection detection and filter/process results
-    let blockedCount = 0;
-    const safeResults = results
-      .map((result) => {
-        // Detect prompt injection patterns in the content
-        // Note: detectPromptInjection strips code blocks before scanning,
-        // so legitimate code examples won't trigger false positives
-        const injectionResult = detectPromptInjection(result.content);
-
-        // SECURITY: Block results with high-severity injection patterns
-        // These could manipulate the LLM if returned
-        if (injectionResult.maxSeverity === 'high') {
-          blockedCount++;
-          logger.debug(
-            `[Security] Blocked search result from ${result.url} due to high-severity injection pattern: ${injectionResult.detections[0]?.description}`
-          );
-          return null; // Will be filtered out
-        }
-
-        // For medium/low severity, add warnings but still return
-        let safeContent = addInjectionWarnings(result.content, injectionResult);
-
-        // Wrap with external content markers
-        safeContent = wrapExternalContent(safeContent, result.url);
-
-        return {
-          ...result,
-          content: safeContent,
-          // Include security metadata
-          security: {
-            isExternalContent: true,
-            injectionDetected: injectionResult.hasInjection,
-            injectionSeverity: injectionResult.maxSeverity,
-            detectionCount: injectionResult.detections.length,
-          },
-        };
-      })
-      .filter((result): result is NonNullable<typeof result> => result !== null);
+    const { safeResults, blockedCount } = secureSearchResults(results);
 
     // Build response with security notice if content was blocked
     const response: { results: typeof safeResults; securityNotice?: string } = {
@@ -1681,35 +1681,7 @@ Examples where version doesn't matter: "Company engineering handbook", "AWS cons
 
     const collectionResults = await this.store.searchByText(query, { limit, filterUrls: collectionUrls });
 
-    // Apply prompt injection detection and filter/process results (same as handleSearchDocumentation)
-    let blockedCount = 0;
-    const safeResults = collectionResults
-      .map((result) => {
-        const injectionResult = detectPromptInjection(result.content);
-
-        if (injectionResult.maxSeverity === 'high') {
-          blockedCount++;
-          logger.debug(
-            `[Security] Blocked search result from ${result.url} due to high-severity injection pattern: ${injectionResult.detections[0]?.description}`
-          );
-          return null;
-        }
-
-        let safeContent = addInjectionWarnings(result.content, injectionResult);
-        safeContent = wrapExternalContent(safeContent, result.url);
-
-        return {
-          ...result,
-          content: safeContent,
-          security: {
-            isExternalContent: true,
-            injectionDetected: injectionResult.hasInjection,
-            injectionSeverity: injectionResult.maxSeverity,
-            detectionCount: injectionResult.detections.length,
-          },
-        };
-      })
-      .filter((result): result is NonNullable<typeof result> => result !== null);
+    const { safeResults, blockedCount } = secureSearchResults(collectionResults);
 
     const response: { results: typeof safeResults; collection: string; securityNotice?: string } = {
       results: safeResults,
