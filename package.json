@@ -114,12 +114,9 @@
     "registry": "https://registry.npmjs.org/"
   },
   "lint-staged": {
-    "src/**/*.md": [
-      "npm run prettier"
-    ],
     "src/**/*.{js,ts}": [
-      "npm run lint:fix",
-      "npm run prettier"
+      "eslint --fix",
+      "prettier --write"
     ]
   }
 }
