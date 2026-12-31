@@ -85,8 +85,8 @@ async function* semanticChunker(
         currentChunk = '';
       }
 
-      // Split large section by sentences
-      const sentences = sectionText.match(/[^.!?]+[.!?]+/g) || [sectionText];
+      // Split only before whitespace, so that punctuation inside words does not split URLs or Markdown images
+      const sentences = sectionText.split(/(?<=[.!?])(?=\s)/);
       let sentenceChunk = '';
       let sentenceTokens = 0;
 
@@ -108,7 +108,7 @@ async function* semanticChunker(
           sentenceTokens = nextTokens;
         }
         else {
-          sentenceChunk += ' ' + sentence;
+          sentenceChunk += sentence;
           sentenceTokens += nextTokens;
         }
       }

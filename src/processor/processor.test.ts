@@ -237,6 +237,66 @@ Returns a list of users.
       expect(result.metadata.lastIndexed.getTime()).toBeLessThanOrEqual(after.getTime());
     });
 
+    const chunkText = async (content: string, maxChunkSize: number): Promise<string[]> => {
+      const result = await new WebDocumentProcessor(mockEmbeddings, maxChunkSize).process({
+        url: 'https://example.com/split',
+        path: '/split',
+        contentFormat: 'text',
+        title: 'Split',
+        content,
+      });
+      return result.chunks.map((chunk) => chunk.content);
+    };
+
+    it('should keep the unterminated end of an oversized section', async () => {
+      const content = `\`\`\`js
+// Load the client.
+const client = createClient({ url: baseUrl, retries: 3 })
+export default client
+\`\`\``;
+
+      await expect(chunkText(content, 20)).resolves.toEqual([
+        'Content',
+        '```js\n// Load the client.',
+        'const client = createClient({ url: baseUrl, retries: 3 })\nexport default client\n```',
+      ]);
+    });
+
+    it.each([
+      [
+        'no punctuation',
+        'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau',
+        ['alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau'],
+      ],
+      [
+        'repeated punctuation',
+        'Wait for the server to start... Is the port already in use?! Stop the old process and then retry',
+        ['Wait for the server to start...', 'Is the port already in use?!', 'Stop the old process and then retry'],
+      ],
+      [
+        'multiline text',
+        'First line ends here.\nSecond line has no stop\nand the third line ends the section without one',
+        ['First line ends here.', 'Second line has no stop\nand the third line ends the section without one'],
+      ],
+      [
+        'leading punctuation',
+        '![diagram](images/overview) shows how the crawler and the indexer pass pages to each other in order.',
+        ['![diagram](images/overview) shows how the crawler and the indexer pass pages to each other in order.'],
+      ],
+      [
+        'two sentences in one chunk',
+        'Start here.  Then continue. The last sentence is long enough to need a chunk of its own in this test',
+        ['Start here.  Then continue.', 'The last sentence is long enough to need a chunk of its own in this test'],
+      ],
+      [
+        'punctuation inside words',
+        'The file ./util/a.js draws ![a map](https://example.com/v1.2/map.png?size=2) of the site. Then the crawler starts',
+        ['The file ./util/a.js draws ![a map](https://example.com/v1.2/map.png?size=2) of the site.', 'Then the crawler starts'],
+      ],
+    ])('should split an oversized section with %s without losing text', async (_, content, expected) => {
+      await expect(chunkText(content, 20)).resolves.toEqual(['Content', ...expected]);
+    });
+
     it('should respect maxChunkSize parameter', async () => {
       const smallChunkProcessor = new WebDocumentProcessor(mockEmbeddings, 100);
 
