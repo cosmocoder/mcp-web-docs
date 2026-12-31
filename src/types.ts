@@ -42,6 +42,37 @@ export interface DocumentMetadata {
   pathPrefix?: string;
 }
 
+export type ContentType = 'overview' | 'api' | 'example' | 'usage';
+
+export interface ParsedProp {
+  name: string;
+  type: string;
+  required: boolean;
+  defaultValue?: string;
+  description: string;
+}
+
+export interface ParsedCodeBlock {
+  code: string;
+  language: string;
+  context: string;
+}
+
+export type ChunkMetadata = {
+  type: ContentType;
+  version?: string;
+  framework?: string;
+  language?: string;
+  // Pick, because an interface is not assignable to Record<string, unknown> and picks up consumer augmentations
+  codeBlocks?: Pick<ParsedCodeBlock, 'code' | 'language' | 'context'>[];
+  props?: Pick<ParsedProp, 'name' | 'type' | 'required' | 'defaultValue' | 'description'>[];
+};
+
+export type SearchResultMetadata = ChunkMetadata & {
+  path: string;
+  lastUpdated: Date;
+};
+
 export interface DocumentChunk {
   content: string;
   url: string;
@@ -50,24 +81,7 @@ export interface DocumentChunk {
   startLine: number;
   endLine: number;
   vector: number[];
-  metadata: {
-    type: 'overview' | 'api' | 'example' | 'usage';
-    version?: string;
-    framework?: string;
-    language?: string;
-    codeBlocks?: {
-      code: string;
-      language: string;
-      context: string;
-    }[];
-    props?: {
-      name: string;
-      type: string;
-      required: boolean;
-      defaultValue?: string;
-      description: string;
-    }[];
-  };
+  metadata: ChunkMetadata;
 }
 
 export type ContentFormat = 'markdown' | 'text';
@@ -78,7 +92,7 @@ export interface CrawlResult {
   content: string;
   contentFormat: ContentFormat;
   title: string;
-  extractorUsed?: string; // Optional field to track which extractor was used
+  extractorUsed?: string;
 }
 
 export interface ProcessedDocument {
@@ -92,27 +106,8 @@ export interface SearchResult {
   url: string;
   title: string;
   score: number;
-  vector?: number[]; // Make vector optional
-  metadata: {
-    type: 'overview' | 'api' | 'example' | 'usage';
-    path: string;
-    lastUpdated: Date;
-    version?: string;
-    framework?: string;
-    language?: string;
-    codeBlocks?: {
-      code: string;
-      language: string;
-      context: string;
-    }[];
-    props?: {
-      name: string;
-      type: string;
-      required: boolean;
-      defaultValue?: string;
-      description: string;
-    }[];
-  };
+  vector?: number[];
+  metadata: SearchResultMetadata;
 }
 
 export interface SearchOptions {

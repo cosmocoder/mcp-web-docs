@@ -4,25 +4,14 @@
  */
 
 import { logger } from '../util/logger.js';
+import type { ContentType, ParsedCodeBlock, ParsedProp } from '../types.js';
 
-export interface ParsedProp {
-  name: string;
-  type: string;
-  required: boolean;
-  defaultValue?: string;
-  description: string;
-}
-
-export interface ParsedCodeBlock {
-  code: string;
-  language: string;
-  context: string;
-}
+export type { ParsedProp, ParsedCodeBlock };
 
 export interface ParsedMetadata {
   props: ParsedProp[];
   codeBlocks: ParsedCodeBlock[];
-  contentType: 'overview' | 'api' | 'example' | 'usage';
+  contentType: ContentType;
 }
 
 /**
@@ -274,7 +263,7 @@ export function extractCodeBlocks(content: string): ParsedCodeBlock[] {
 /**
  * Determine the content type based on content analysis
  */
-export function determineContentType(content: string): 'overview' | 'api' | 'example' | 'usage' {
+export function determineContentType(content: string): ContentType {
   const lowerContent = content.toLowerCase();
 
   // Check for API documentation patterns
