@@ -85,8 +85,8 @@ async function* semanticChunker(
         currentChunk = '';
       }
 
-      // Split large section by sentences
-      const sentences = sectionText.match(/[^.!?]+[.!?]+/g) || [sectionText];
+      // Split only before whitespace, so that punctuation inside words does not split URLs or Markdown images
+      const sentences = sectionText.split(/(?<=[.!?])(?=\s)/);
       let sentenceChunk = '';
       let sentenceTokens = 0;
 
@@ -108,7 +108,7 @@ async function* semanticChunker(
           sentenceTokens = nextTokens;
         }
         else {
-          sentenceChunk += ' ' + sentence;
+          sentenceChunk += sentence;
           sentenceTokens += nextTokens;
         }
       }
@@ -191,7 +191,6 @@ export class WebDocumentProcessor {
       logger.debug(`[WebDocumentProcessor] Creating chunks for ${processedContent.article.title}`);
 
       const chunks: DocumentChunk[] = [];
-      let totalChunks = 0;
 
       const metadata = {
         url: processedContent.article.url,
@@ -207,11 +206,10 @@ export class WebDocumentProcessor {
         const componentContent = `${component.title}\n\n${component.body}`;
         for await (const chunk of semanticChunker(componentContent, this.maxChunkSize, this.embeddings, metadata)) {
           chunks.push(chunk);
-          totalChunks++;
         }
       }
 
-      logger.debug(`[WebDocumentProcessor] Created ${totalChunks} chunks`);
+      logger.debug(`[WebDocumentProcessor] Created ${chunks.length} chunks`);
 
       if (chunks.length === 0) {
         logger.warn(`[WebDocumentProcessor] No valid chunks from ${crawlResult.content.length} bytes for ${crawlResult.url}`);
