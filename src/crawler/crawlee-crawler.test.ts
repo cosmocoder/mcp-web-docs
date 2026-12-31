@@ -456,11 +456,8 @@ describe('CrawleeCrawler', () => {
   describe('abort', () => {
     it('should stop the crawler', async () => {
       // Make run() hang until we resolve it, so abort() can be called while crawler exists
-      let resolveRun: (statistics: typeof successfulRunStats) => void;
-      const runPromise = new Promise<typeof successfulRunStats>((resolve) => {
-        resolveRun = resolve;
-      });
-      mockCrawlerRun.mockReturnValueOnce(runPromise);
+      const { promise, resolve: finishCrawl } = Promise.withResolvers<typeof successfulRunStats>();
+      mockCrawlerRun.mockReturnValueOnce(promise);
 
       // Create a crawler that we can abort
       const abortableCrawler = new CrawleeCrawler();
@@ -478,7 +475,7 @@ describe('CrawleeCrawler', () => {
       abortableCrawler.abort();
 
       // Let the run() complete so the generator can finish
-      resolveRun!(successfulRunStats);
+      finishCrawl(successfulRunStats);
 
       // Wait for the generator to complete
       await firstResultPromise;
