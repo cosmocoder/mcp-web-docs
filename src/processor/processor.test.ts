@@ -298,24 +298,13 @@ export default client
     });
 
     it('should respect maxChunkSize parameter', async () => {
-      const smallChunkProcessor = new WebDocumentProcessor(mockEmbeddings, 100);
+      // About 60 tokens each: one fits in 100 tokens, two do not
+      const paragraph = (word: string) => `${word} `.repeat(40).trim();
+      const paragraphs = [paragraph('alpha'), paragraph('bravo'), paragraph('delta')];
+      const content = paragraphs.join('\n\n');
 
-      const crawlResult: CrawlResult = {
-        url: 'https://example.com/chunks',
-        path: '/chunks',
-        contentFormat: 'text',
-        title: 'Chunks',
-        content: `Document
-
-This is a longer paragraph that should be split into multiple chunks when using a small chunk size. The semantic chunker should create appropriate boundaries.
-
-Another paragraph with additional content that needs to be processed and chunked appropriately.`,
-      };
-
-      const result = await smallChunkProcessor.process(crawlResult);
-
-      // With smaller chunk size, should create more chunks
-      expect(result.chunks.length).toBeGreaterThanOrEqual(1);
+      await expect(chunkText(content, 100)).resolves.toEqual([`Content\n\n${paragraphs[0]}`, paragraphs[1], paragraphs[2]]);
+      await expect(chunkText(content, 1000)).resolves.toEqual([`Content\n\n${content}`]);
     });
 
     it('should handle MDX files', async () => {
