@@ -15,6 +15,7 @@ import {
   SearchResult,
   SearchOptions,
   ContentType,
+  SearchResultMetadata,
 } from '../types.js';
 import { EmbeddingsProvider } from '../embeddings/types.js';
 import { narrowsCrawlScope } from '../util/docs.js';
@@ -128,6 +129,34 @@ function buildSearchWhereClause(visibilityFilter: string, options: SearchOptions
   }
 
   return conditions.join(' AND ');
+}
+
+function decodeSearchMetadata(row: LanceDbRow): SearchResultMetadata {
+  let codeBlocks: SearchResultMetadata['codeBlocks'];
+  let props: SearchResultMetadata['props'];
+  try {
+    codeBlocks = row.codeBlocks ? JSON.parse(row.codeBlocks) : undefined;
+  }
+  catch {
+    codeBlocks = undefined;
+  }
+  try {
+    props = row.props ? JSON.parse(row.props) : undefined;
+  }
+  catch {
+    props = undefined;
+  }
+
+  return {
+    type: row.type || 'overview',
+    path: String(row.path),
+    lastUpdated: new Date(row.lastUpdated ? String(row.lastUpdated) : Date.now()),
+    version: row.version,
+    framework: row.framework,
+    language: row.language,
+    codeBlocks,
+    props,
+  };
 }
 
 export class DocumentStore {
@@ -1119,22 +1148,6 @@ export class DocumentStore {
           vectorLength: result.vector ? (Array.isArray(result.vector) ? result.vector.length : 'not an array') : 0,
         });
 
-        // Parse JSON fields
-        let codeBlocks;
-        let props;
-        try {
-          codeBlocks = result.codeBlocks ? JSON.parse(result.codeBlocks) : undefined;
-        }
-        catch {
-          codeBlocks = undefined;
-        }
-        try {
-          props = result.props ? JSON.parse(result.props) : undefined;
-        }
-        catch {
-          props = undefined;
-        }
-
         return {
           id: String(result.id || result.url),
           content: String(result.content),
@@ -1142,16 +1155,7 @@ export class DocumentStore {
           title: String(result.title),
           score: result._distance != null ? 1 - result._distance : (result.score ?? 0),
           ...(includeVectors && { vector: result.vector as number[] }),
-          metadata: {
-            type: (result.type || 'overview') as 'overview' | 'api' | 'example' | 'usage',
-            path: String(result.path),
-            lastUpdated: new Date(result.lastUpdated ? String(result.lastUpdated) : Date.now()),
-            version: result.version as string | undefined,
-            framework: result.framework as string | undefined,
-            language: result.language as string | undefined,
-            codeBlocks,
-            props,
-          },
+          metadata: decodeSearchMetadata(result),
         };
       });
 
@@ -1388,36 +1392,13 @@ export class DocumentStore {
    */
   private formatSearchResults(results: (LanceDbRow & { _rrfScore?: number; _distance?: number; _score?: number })[]): SearchResult[] {
     return results.map((result) => {
-      let codeBlocks, props;
-      try {
-        codeBlocks = result.codeBlocks ? JSON.parse(result.codeBlocks) : undefined;
-      }
-      catch {
-        codeBlocks = undefined;
-      }
-      try {
-        props = result.props ? JSON.parse(result.props) : undefined;
-      }
-      catch {
-        props = undefined;
-      }
-
       return {
         id: String(result.url),
         content: String(result.content),
         url: String(result.url),
         title: String(result.title),
         score: result._rrfScore ?? (result._distance != null ? 1 - result._distance : (result._score ?? 0)),
-        metadata: {
-          type: (result.type || 'overview') as 'overview' | 'api' | 'example' | 'usage',
-          path: String(result.path),
-          lastUpdated: new Date(result.lastUpdated ? String(result.lastUpdated) : Date.now()),
-          version: result.version as string | undefined,
-          framework: result.framework as string | undefined,
-          language: result.language as string | undefined,
-          codeBlocks,
-          props,
-        },
+        metadata: decodeSearchMetadata(result),
       };
     });
   }

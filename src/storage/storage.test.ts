@@ -6,7 +6,7 @@ import { createMockEmbeddings } from '../__mocks__/embeddings.js';
 import { WebDocumentProcessor } from '../processor/processor.js';
 import { logger } from '../util/logger.js';
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import type { ProcessedDocument, DocumentChunk } from '../types.js';
+import type { ProcessedDocument, DocumentChunk, SearchResult } from '../types.js';
 import type { EmbeddingsProvider } from '../embeddings/types.js';
 import { isSqliteBusy, SqliteDatabase } from './sqlite.js';
 import { connect } from '@lancedb/lancedb';
@@ -1670,6 +1670,147 @@ describe('DocumentStore', () => {
       // Generate embedding for empty query
       const results = await store.searchByText('   ');
       expect(Array.isArray(results)).toBe(true);
+    });
+  });
+
+  describe('search result metadata', () => {
+    const url = 'https://example.com/metadata';
+    const query = 'stored metadata round trip';
+    const stored = {
+      type: 'api',
+      version: '19',
+      framework: 'react',
+      language: 'tsx',
+      codeBlocks: [{ code: 'const a = 1;', language: 'ts', context: 'Setup' }],
+      props: [{ name: 'size', type: 'number', required: true, defaultValue: '1', description: 'Size' }],
+    } satisfies DocumentChunk['metadata'];
+    const metadataKeys = ['type', 'path', 'lastUpdated', 'version', 'framework', 'language', 'codeBlocks', 'props'];
+
+    const paths = [
+      {
+        path: 'vector',
+        search: async () => store.searchDocuments(await mockEmbeddings.embed(query), { filterUrls: [url] }),
+      },
+      {
+        path: 'hybrid',
+        search: async () => {
+          const results = await store.searchByText(query, { filterUrls: [url] });
+          // Only the hybrid path gives this score, not its vector fallback.
+          expect(results.map((result) => result.score)).toEqual([2 / 61]);
+          return results;
+        },
+      },
+    ];
+
+    async function addStored(values?: Record<string, string | null>): Promise<void> {
+      const document = createDocumentWithContent(url, 'Metadata', query);
+      document.chunks[0].metadata = stored;
+      await store.addDocument(document);
+      if (values) {
+        await replacementInternals().lanceTable!.update({ where: `url = '${url}'`, values });
+      }
+    }
+
+    describe.each(paths)('$path search', ({ search }) => {
+      it('returns the stored metadata in a fixed key order', async () => {
+        await addStored();
+
+        const [result] = await search();
+
+        expect(Object.keys(result)).toEqual(['id', 'content', 'url', 'title', 'score', 'metadata']);
+        expect(Object.keys(result.metadata)).toEqual(metadataKeys);
+        expect(result.id).toBe(url);
+        expect(result.metadata).toStrictEqual({ ...stored, path: '/metadata', lastUpdated: expect.any(Date) });
+      });
+
+      it.each([
+        ['props', 'codeBlocks'],
+        ['codeBlocks', 'props'],
+      ] as const)('keeps the other JSON column when %s is not JSON', async (broken, intact) => {
+        await addStored({ [broken]: '{not json' });
+
+        const [result] = await search();
+
+        expect(Object.keys(result.metadata)).toEqual(metadataKeys);
+        expect(result.metadata[broken]).toBeUndefined();
+        expect(result.metadata[intact]).toStrictEqual(stored[intact]);
+      });
+
+      it('falls back for empty and null columns', async () => {
+        await addStored({ type: '', lastUpdated: '', version: null, framework: null, language: null, codeBlocks: '', props: null });
+        const before = Date.now();
+
+        const [result] = await search();
+
+        expect(result.metadata.lastUpdated.getTime()).toBeGreaterThanOrEqual(before);
+        expect(result.metadata.lastUpdated.getTime()).toBeLessThanOrEqual(Date.now());
+        expect(result.metadata).toStrictEqual({
+          type: 'overview',
+          path: '/metadata',
+          lastUpdated: expect.any(Date),
+          version: null,
+          framework: null,
+          language: null,
+          codeBlocks: undefined,
+          props: undefined,
+        });
+      });
+
+      it('passes a stored JSON null through', async () => {
+        await addStored({ codeBlocks: 'null', props: 'null' });
+
+        const [result] = await search();
+
+        expect(result.metadata.codeBlocks).toBeNull();
+        expect(result.metadata.props).toBeNull();
+      });
+    });
+
+    it('adds the vector to vector results on request only', async () => {
+      await addStored();
+      const queryVector = await mockEmbeddings.embed(query);
+
+      const [without] = await store.searchDocuments(queryVector);
+      const [withVector] = await store.searchDocuments(queryVector, { includeVectors: true });
+
+      expect(without).not.toHaveProperty('vector');
+      expect(Object.keys(withVector)).toEqual(['id', 'content', 'url', 'title', 'score', 'vector', 'metadata']);
+      expect(Array.from(withVector.vector ?? [])).toHaveLength(mockEmbeddings.dimensions);
+    });
+
+    // Real rows have no id or score column, so these fallbacks need hand-made rows.
+    it('takes the vector result ID and score from the row', async () => {
+      const rows = [{ url, id: 'row-id', score: 7 }, { url, score: 7, _distance: 0.25 }, { url }];
+      const chain = { where: () => chain, limit: () => chain, toArray: async () => rows };
+      const table = replacementInternals().lanceTable!;
+      vi.spyOn(table, 'search').mockReturnValueOnce(chain as unknown as ReturnType<Table['search']>);
+
+      const results = await store.searchDocuments(await mockEmbeddings.embed(query));
+
+      expect(results.map(({ id, score }) => [id, score])).toEqual([
+        ['row-id', 7],
+        [url, 0.75],
+        [url, 0],
+      ]);
+    });
+
+    it('uses the URL as the hybrid result ID and ranks the score sources', () => {
+      const formatter = store as unknown as { formatSearchResults(rows: object[]): SearchResult[] };
+
+      const results = formatter.formatSearchResults([
+        { url, id: 'row-id', vector: [1], _rrfScore: 0.5, _distance: 0.25, _score: 9 },
+        { url, _distance: 0.25, _score: 9 },
+        { url, score: 7, _score: 9 },
+        { url, score: 7 },
+      ]);
+
+      expect(results.map(({ id, score }) => [id, score])).toEqual([
+        [url, 0.5],
+        [url, 0.75],
+        [url, 9],
+        [url, 0],
+      ]);
+      expect(results[0]).not.toHaveProperty('vector');
     });
   });
 
